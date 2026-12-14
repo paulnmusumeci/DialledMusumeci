@@ -145,8 +145,8 @@ h3::after{content:"";flex:1;height:1px;background:var(--line)}
   <h3>Log a grind</h3>
   <div class="card">
     <div class="chips" id="gm"></div>
-    <label>Roaster</label><input type="text" id="g_ro" list="dl_ro" placeholder="e.g. Single O" autocomplete="off">
-    <label>Bean</label><input type="text" id="g_bn" list="dl_bn" placeholder="e.g. Killerbee" autocomplete="off">
+    <label>Roaster</label><select id="g_rosel"></select><input type="text" id="g_ro" class="hide" placeholder="Type the roaster" autocomplete="off" style="margin-top:8px">
+    <label>Bean</label><select id="g_beansel"></select><input type="text" id="g_bn" class="hide" placeholder="Type the bean name" autocomplete="off" style="margin-top:8px">
     <div class="g2"><div><label>Dose (g)</label><input type="text" inputmode="decimal" id="g_dose"></div><div><label>RPM</label><input type="text" inputmode="numeric" id="g_rpm"></div></div>
     <div id="gtaste"></div>
     <label>Note (optional)</label><input type="text" id="g_note" placeholder="How did it taste?" autocomplete="off">
@@ -180,7 +180,8 @@ const CATALOG = {
   "Reformatory Coffee": ["Loma"],
   "Reuben Hills": ["ACE","Brazil Sitio Santa Catarina","Decaf Colombia Rainbow","Ethiopia Birhan Lot 2","House Blend","The O.G. Blend"],
   "Seven Seeds": ["F.Bomb","Golden Gate","Seven Seeds Espresso Blend"],
-  "Single O": ["Awol (decaf)","Collider","El Gorrión","El Mirador","Filter Show","Java Halu","Killerbee","Paradox","Reservoir","Sugarplum","Yeehah!"]
+  "Single O": ["Awol (decaf)","Collider","El Gorrión","El Mirador","Filter Show","Java Halu","Killerbee","Paradox","Reservoir","Sugarplum","Yeehah!"],
+  "Stitch Coffee": ["Black Field Blend","Colombia Popayan (decaf)","Dark Field Blend","Ethiopia, Alo","Ethiopia, Haro Village","Guatemala, El Rancho","Higgs Field Blend","Hobnob Blend","Kenya, Spikes Estate AB"]
 };
 const GM = ["espresso","cold","aero"];                 // methods that use the Varia grinder
 const STEP = {espresso:0.1,cold:1,aero:0.5};            // how far one dial adjustment moves, per method
@@ -266,23 +267,69 @@ function suggestOld(){
 }
 const gmatch = () => ALL.find(r => key(r.method,r.roaster,r.bean) === key(G.method,G.roaster,G.bean));
 function gRow(g,i){ return `<div class="row"><div>${who(g.roaster,g.bean)}<span class="sub">${MN[g.method]} · ${dt(g.t)}${g.by?" · "+esc(g.by):""} · ${g.dose}g · ${g.rpm}rpm${g.taste?" · "+tdots(g.taste):""}${g.note?" · "+esc(g.note):""}</span></div><div style="white-space:nowrap"><b style="font-size:22px">${g.grind}</b> <button class="x" data-delg="${i}" aria-label="Delete">×</button></div></div>`; }
-function dl(){
-  const ros = [...new Set(ALL.map(r => r.roaster).concat(Object.keys(CATALOG)).filter(Boolean))];
-  const rq = G.roaster.trim().toLowerCase();
-  const bs = [...new Set(ALL.filter(r => !rq || (r.roaster||"").toLowerCase() === rq).map(r => r.bean).concat(Object.entries(CATALOG).filter(([ro]) => !rq || ro.toLowerCase() === rq).flatMap(([,b]) => b)))];
-  $("#dl_ro").innerHTML = ros.map(x => `<option value="${esc(x)}">`).join("");
-  $("#dl_bn").innerHTML = bs.map(x => `<option value="${esc(x)}">`).join("");
+let GNEWRO = false, GNEWBN = false;
+function gPick(b){
+  G.bean = b.bean;
+  if (b.cat) { const l = GRINDS.find(x => x.method === G.method && x.dose && x.rpm), d = l || DEF[G.method]; G.dose = d.dose; G.rpm = d.rpm; }
+  else { G.dose = b.dose; G.rpm = b.rpm; }
 }
+// Keeps the Dial's roaster and bean choice valid, like the Build tab
+function gNorm(){
+  if (!G.roaster && !G.bean && !G.init) {
+    G.init = true;
+    if (GM.includes(S.method)) {
+      const r = beansOf(S.method, S.roaster)[S.bean];
+      G.method = S.method;
+      if (r) { G.roaster = S.roaster === "Other" ? "" : S.roaster; if (!r.cat) { G.bean = r.bean; G.dose = r.dose; G.rpm = r.rpm; G.scrollPending = true; } }
+    }
+  }
+  const ros = roasters(G.method);
+  if (GNEWRO && G.roaster.trim() && ros.includes(G.roaster)) GNEWRO = false;
+  if (!GNEWRO) {
+    if (!G.roaster && !G.bean) { const d = ros.find(x => x !== "Other" && beansOf(G.method, x).some(b => !b.cat)) || ros[0]; G.roaster = d === "Other" ? "" : d; }
+    else if ((G.roaster && !ros.includes(G.roaster)) || (!G.roaster && !ros.includes("Other"))) GNEWRO = true;
+  }
+  if (GNEWRO) { GNEWBN = true; return; }
+  const list = beansOf(G.method, G.roaster || "Other");
+  if (GNEWBN && G.bean.trim() && list.some(b => b.bean === G.bean && !b.cat)) GNEWBN = false;
+  if (!GNEWBN) {
+    if (!G.bean) { const b = list.find(x => !x.cat) || list[0]; if (b) gPick(b); }
+    else if (!list.some(b => b.bean === G.bean)) GNEWBN = true;
+  }
+}
+function dl(){
+  gNorm();
+  const ros = roasters(G.method), rv = GNEWRO ? "__new" : (G.roaster || "Other");
+  $("#g_rosel").innerHTML = ros.map(x => `<option ${x === rv ? "selected" : ""}>${esc(x)}</option>`).join("") + `<option value="__new" ${rv === "__new" ? "selected" : ""}>＋ New roaster…</option>`;
+  const list = GNEWRO ? [] : beansOf(G.method, G.roaster || "Other");
+  $("#g_beansel").innerHTML = list.map(b => `<option value="${esc(b.bean)}" ${!GNEWBN && b.bean === G.bean ? "selected" : ""}>${esc(b.bean)}${b.cat ? " · new" : ""}</option>`).join("") + `<option value="__new" ${GNEWBN ? "selected" : ""}>＋ New bean…</option>`;
+  $("#g_ro").classList.toggle("hide", !GNEWRO); $("#g_bn").classList.toggle("hide", !GNEWBN);
+}
+function gScroll(){ const m = gmatch(); if (m && m.grind != null) $("#wheel").scrollTo({left:m.grind*U,behavior:"smooth"}); }
+document.addEventListener("change", e => {
+  if (e.target.id === "g_rosel") {
+    const v = e.target.value;
+    if (v === "__new") { GNEWRO = true; GNEWBN = true; G.roaster = ""; G.bean = ""; }
+    else { GNEWRO = false; GNEWBN = false; G.roaster = v === "Other" ? "" : v; G.bean = ""; }
+    fillForm(); if (!GNEWRO) gScroll();
+  } else if (e.target.id === "g_beansel") {
+    const v = e.target.value;
+    if (v === "__new") { GNEWBN = true; G.bean = ""; }
+    else { GNEWBN = false; const b = beansOf(G.method, G.roaster || "Other").find(x => x.bean === v); if (b) gPick(b); }
+    fillForm(); if (!GNEWBN) gScroll();
+  }
+});
 function fillForm(){
   $("#gm").innerHTML = [["espresso","Espresso"],["cold","Cold brew"],["aero","Aeropress"]].map(([k,v]) => `<button class="chip ${G.method===k?"on":""}" data-gm="${k}">${v}</button>`).join("");
+  dl();
   $("#g_note").value = G.note; $("#gtaste").innerHTML = taste(G.taste, "g");
   $("#g_ro").value = G.roaster; $("#g_bn").value = G.bean; $("#g_dose").value = G.dose; $("#g_rpm").value = G.rpm;
-  dl(); gInfo();
+  gInfo();
 }
 function gInfo(){
   const m = gmatch();
   $("#gbtn").textContent = "Log grind at " + wheelVal().toFixed(2);
-  $("#glast").innerHTML = !G.bean.trim() ? "Tap a bean above or type a new one." : m
+  $("#glast").innerHTML = !G.bean.trim() ? "Pick a bean above, or choose New bean to add one." : m
     ? `Current setting: <span class="warn">${m.grind}</span> @ ${m.rpm}rpm · ${m.dose}g · ${m.logged ? "logged " + dt(m.logged) : "starting recipe"}`
     : "New bean — it will be added to your list.";
   const h = GRINDS.map((g,i) => [g,i]).filter(([g]) => key(g.method,g.roaster,g.bean) === key(G.method,G.roaster,G.bean));
@@ -339,10 +386,53 @@ function nav(){
   $("#build").classList.toggle("hide", S.tab !== "build");
   $("#wheelTab").classList.toggle("hide", S.tab !== "wheel");
   $("#log").classList.toggle("hide", S.tab !== "log");
-  if (S.tab === "wheel") { setupWheel(); fillForm(); }
+  if (S.tab === "wheel") { setupWheel(); fillForm(); if (G.scrollPending) { G.scrollPending = false; gScroll(); } }
   if (S.tab === "log") renderLog();
 }
 
+
+// ===== Adjust a bean's settings (existing or new) =====
+function adjState(r){
+  const kk = key(S.method, r.roaster, r.bean);
+  if (S.adjKey !== kk) { S.adjKey = kk; S.adjOn = false; S.adj = null; }
+  return S.adjOn && S.adj ? S.adj : {dose:r.dose, grind:r.grind, rpm:r.rpm};
+}
+function statsHtml(r){
+  const v = adjState(r);
+  if (!S.adjOn) return `<div class="grid">
+      <div><div class="big">${r.dose}<small> g</small></div><div class="cap">Dose</div></div>
+      <div><div class="big">${r.grind}</div><div class="cap">Grind</div></div>
+      <div><div class="big">${r.rpm}</div><div class="cap">RPM</div></div></div>
+      <button class="btn ghost" data-act="adjust" style="margin-top:16px">Change settings</button>`;
+  return `<div class="grid">${[["dose","Dose (g)"],["grind","Grind"],["rpm","RPM"]].map(([k,l]) => `<div><label style="margin-top:0">${l}</label><input type="text" inputmode="decimal" id="adj_${k}" value="${esc(v[k])}"></div>`).join("")}</div>
+      <p class="note" id="adj_err" style="margin:10px 0 0">Type the new numbers. Log the brew below, or just save them. Either way they become this bean's saved settings.</p>
+      <div style="display:flex;gap:10px;margin-top:12px"><button class="btn" data-act="savesettings" style="flex:1;margin:0">Save settings</button><button class="btn ghost" data-act="adjreset" style="flex:1;margin:0">Cancel</button></div>`;
+}
+function readAdj(r){
+  const v = adjState(r), dose = +v.dose, grind = +v.grind, rpm = +v.rpm;
+  if (!(String(v.dose).trim() && dose > 0) || !(String(v.grind).trim() && grind >= 0 && grind <= 24) || !(String(v.rpm).trim() && rpm > 0)) {
+    const el = document.getElementById("adj_err"); if (el) { el.textContent = "Check the numbers: dose above 0, grind between 0 and 24, RPM above 0."; el.classList.add("warn"); }
+    return null;
+  }
+  return {dose, grind, rpm};
+}
+function saveSettings(){
+  const r = beansOf(S.method, S.roaster)[S.bean]; if (!r || r.cat) return;
+  const v = readAdj(r); if (!v) return;
+  GRINDS.unshift({t:Date.now(), method:S.method, roaster:r.roaster, bean:r.bean, grind:v.grind, rpm:v.rpm, dose:v.dose, taste:0, note:""});
+  saveG(); refresh(); S.adjOn = false; S.adj = null; build();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const a = b.dataset.act;
+  if (a === "adjust") { const r = beansOf(S.method, S.roaster)[S.bean]; if (r && !r.cat) { S.adjKey = key(S.method, r.roaster, r.bean); S.adjOn = true; S.adj = {dose:String(r.dose), grind:String(r.grind), rpm:String(r.rpm)}; build(); } }
+  else if (a === "adjreset") { S.adjOn = false; S.adj = null; build(); }
+  else if (a === "savesettings") saveSettings();
+});
+document.addEventListener("input", e => {
+  const m = /^adj_(dose|grind|rpm)$/.exec(e.target.id || "");
+  if (m && S.adj) S.adj[m[1]] = e.target.value;
+});
 function build(){
   updTag();
   if (S.adding && A) { $("#build").innerHTML = addFormHtml(); return; }
@@ -366,13 +456,11 @@ function build(){
     const list = beansOf(S.method, S.roaster);
     if (S.bean < 0 || S.bean >= list.length) S.bean = Math.max(0, list.findIndex(b => !b.cat));
     const r = list[S.bean];
+    const cv = r.cat ? null : adjState(r);
     body = `<label>Roaster</label><select id="roaster">${ros.map(x => `<option ${x===S.roaster?"selected":""}>${esc(x)}</option>`).join("")}</select>
       <label>Bean</label><select id="bean">${list.map((b,i) => `<option value="${i}" ${i===S.bean?"selected":""}>${esc(b.bean)}${b.cat ? " · new" : ""}</option>`).join("")}</select>
-      ${r.cat ? `<div class="card"><div style="margin-bottom:14px">${who(r.roaster, r.bean)}</div><p class="note" style="margin:0 0 16px">New to you. Set a starting recipe and it will show up here and on the Dial.</p>${yieldHtml(S.method, r.roaster, r.bean, DEF[S.method] && DEF[S.method].dose)}<button class="btn" style="margin-top:16px" data-act="setupbean">Set up this bean</button></div>` : ""}<div class="card"${r.cat ? ' style="display:none"' : ""}><div style="margin-bottom:18px">${who(r.roaster, r.bean)}</div><div class="grid">
-      <div><div class="big">${r.dose}<small> g</small></div><div class="cap">Dose</div></div>
-      <div><div class="big">${r.grind}</div><div class="cap">Grind</div></div>
-      <div><div class="big">${r.rpm}</div><div class="cap">RPM</div></div></div>
-      ${yieldHtml(S.method, r.roaster, r.bean, r.dose)}<p class="note">${GEAR[S.method]}. Varia’s range for ${VR[S.method][0]}: ${VR[S.method][1]}.${r.dose > 80 ? ' <span class="warn">Over the 80g hopper — grind in two batches.</span>' : ""}</p></div>`;
+      ${r.cat ? `<div class="card"><div style="margin-bottom:14px">${who(r.roaster, r.bean)}</div><p class="note" style="margin:0 0 16px">New to you. Set a starting recipe and it will show up here and on the Dial.</p>${yieldHtml(S.method, r.roaster, r.bean, DEF[S.method] && DEF[S.method].dose)}<button class="btn" style="margin-top:16px" data-act="setupbean">Set up this bean</button></div>` : ""}<div class="card"${r.cat ? ' style="display:none"' : ""}><div style="margin-bottom:18px">${who(r.roaster, r.bean)}</div>${r.cat ? "" : statsHtml(r)}
+      ${yieldHtml(S.method, r.roaster, r.bean, cv ? cv.dose : r.dose)}<p class="note">${GEAR[S.method]}. Varia’s range for ${VR[S.method][0]}: ${VR[S.method][1]}.${(cv ? +cv.dose : r.dose) > 80 ? ' <span class="warn">Over the 80g hopper — grind in two batches.</span>' : ""}</p></div>`;
   }
   const cur = S.method === "mocca" ? null : beansOf(S.method, S.roaster)[S.bean];
   const past = history().filter(l => l.method === S.method && (!cur || (l.bean === cur.bean && (l.roaster || "") === (cur.roaster || "")))).slice(0,4);
@@ -388,17 +476,18 @@ function rowHtml(l, i){
 }
 
 function logBrew(){
-  let e;
+  let e, vals = null;
   if (S.method === "mocca") {
     const m = MOCCA.find(x => x.cups === S.cups) || MOCCA[1];
     e = {t:Date.now(),method:"mocca",roaster:moccaRoaster(S.mbean),bean:S.mbean,taste:S.taste,summary:`${m[S.ratio]}g / ${m.ml}mL · ${RATIOS.find(r=>r[0]===S.ratio)[1]}`,note:S.note};
   } else {
     const r = beansOf(S.method, S.roaster)[S.bean];
-    e = {t:Date.now(),method:S.method,roaster:r.roaster,bean:r.bean,taste:S.taste,summary:`${r.dose}g · grind ${r.grind} @ ${r.rpm}rpm`,note:S.note};
+    vals = readAdj(r); if (!vals) return;
+    e = {t:Date.now(),method:S.method,roaster:r.roaster,bean:r.bean,taste:S.taste,summary:`${vals.dose}g · grind ${vals.grind} @ ${vals.rpm}rpm`,note:S.note};
   }
   const cur2 = S.method === "mocca" ? null : beansOf(S.method, S.roaster)[S.bean];
-  if (cur2) { GRINDS.unshift({t:e.t,method:cur2.method,roaster:cur2.roaster,bean:cur2.bean,grind:cur2.grind,rpm:cur2.rpm,dose:cur2.dose,taste:S.taste,note:S.note.trim()}); saveG(); refresh(); }
-  LOG.unshift(e); save(); S.note = ""; S.taste = 0; build();
+  if (cur2) { GRINDS.unshift({t:e.t,method:cur2.method,roaster:cur2.roaster,bean:cur2.bean,grind:vals.grind,rpm:vals.rpm,dose:vals.dose,taste:S.taste,note:S.note.trim()}); saveG(); refresh(); }
+  LOG.unshift(e); save(); S.note = ""; S.taste = 0; S.adjOn = false; S.adj = null; build();
 }
 
 
@@ -547,13 +636,13 @@ document.addEventListener("click", e => {
   else if (d.del) { tomb(LOG.splice(+d.del,1)[0]); save(); renderLog(); }
   else if (d.act === "usesug") { if (LASTSUG) { G.dose = LASTSUG.dose; G.rpm = LASTSUG.rpm; fillForm(); $("#wheel").scrollTo({left:LASTSUG.grind*U,behavior:"smooth"}); } }
   else if (d.taste) { const [k,n] = d.taste.split(":"), v = +n; if (k === "b") { S.taste = S.taste === v ? 0 : v; build(); } else { G.taste = G.taste === v ? 0 : v; $("#gtaste").innerHTML = taste(G.taste, "g"); } }
-  else if (d.gm) { G.method = d.gm; fillForm(); }
+  else if (d.gm) { G.method = d.gm; GNEWRO = GNEWBN = false; if (!roasters(G.method).includes(G.roaster || "Other")) G.roaster = ""; const nb = beansOf(G.method, G.roaster || "Other").find(b => b.bean === G.bean); if (nb) gPick(nb); else G.bean = ""; fillForm(); gScroll(); }
   else if (d.act === "grind") logGrind();
   else if (d.act === "openbuild") { const m = gmatch(); if (m) { S.method = m.method; S.roaster = m.roaster || "Other"; S.bean = beansOf(m.method, S.roaster).indexOf(m); S.tab = "build"; build(); nav(); } }
   else if (d.delg) { tomb(GRINDS.splice(+d.delg,1)[0]); saveG(); refresh(); if (S.tab === "log") renderLog(); else { setupWheel(); gInfo(); } }
   else if (d.jump) {
     const r = ALL[+d.jump];
-    G.method = r.method; G.roaster = r.roaster || ""; G.bean = r.bean; G.dose = r.dose; G.rpm = r.rpm; fillForm();
+    G.method = r.method; G.roaster = r.roaster || ""; G.bean = r.bean; G.dose = r.dose; G.rpm = r.rpm; GNEWRO = GNEWBN = false; fillForm();
     $("#wheel").scrollTo({left:r.grind*U,behavior:"smooth"});
   }
 });
@@ -596,7 +685,7 @@ const lg = document.getElementById("logo"); if (lg) lg.addEventListener("click",
 const _renderLog = renderLog;
 renderLog = function(){
   _renderLog();
-  $("#log").insertAdjacentHTML("beforeend", `<h3>Backup</h3><div class="card"><p class="note" style="margin-top:0">Your brews, grinds and beans live on this device only. Save a backup file now and then, and use it to move to a new phone.</p><button class="btn" data-act="export">Save backup file</button><button class="btn ghost" data-act="import" style="margin-top:10px">Restore from backup</button><input type="file" id="impfile" accept="application/json,.json" hidden><p class="note" id="bkmsg" style="margin:12px 0 0"></p></div>`);
+  $("#log").insertAdjacentHTML("beforeend", `<h3>Backup</h3><div class="card"><p class="note" style="margin-top:0">A spare copy of everything on this phone, just in case. Shared data is also stored online once you sign in to sharing.</p><button class="btn" data-act="export">Save backup file</button><button class="btn ghost" data-act="import" style="margin-top:10px">Restore from backup</button><input type="file" id="impfile" accept="application/json,.json" hidden><p class="note" id="bkmsg" style="margin:12px 0 0"></p></div>`);
 };
 function bkMsg(t){ const el = document.getElementById("bkmsg"); if (el) el.textContent = t; }
 document.addEventListener("click", e => {
