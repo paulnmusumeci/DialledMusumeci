@@ -55,6 +55,10 @@ h3{font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:1px;m
 .ro{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:1px;margin-bottom:3px}
 .bn{display:block;font-size:16px;font-weight:600;color:var(--fg);text-transform:none;letter-spacing:0}
 .sub{display:block;color:var(--mut);font-size:12px;margin-top:4px;font-weight:400}
+.hs{text-align:right;white-space:nowrap}
+.hg{display:block;font-family:"Space Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:26px;line-height:1;color:var(--y)}
+.hm{display:block;color:var(--y);font-size:13px;margin-top:5px;font-weight:600}
+.hrow{display:flex;align-items:center;gap:6px}
 .tag{border:1px solid var(--y);color:var(--y);border-radius:999px;padding:6px 12px;font-size:13px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .taste{display:flex;align-items:center;gap:6px;margin:0 0 16px}
@@ -371,10 +375,10 @@ function build(){
       ${yieldHtml(S.method, r.roaster, r.bean, r.dose)}<p class="note">${GEAR[S.method]}. Varia’s range for ${VR[S.method][0]}: ${VR[S.method][1]}.${r.dose > 80 ? ' <span class="warn">Over the 80g hopper — grind in two batches.</span>' : ""}</p></div>`;
   }
   const cur = S.method === "mocca" ? null : beansOf(S.method, S.roaster)[S.bean];
-  const past = LOG.filter(l => l.method === S.method && (!cur || (l.bean === cur.bean && (l.roaster || "") === (cur.roaster || "")))).slice(0,4);
+  const past = history().filter(l => l.method === S.method && (!cur || (l.bean === cur.bean && (l.roaster || "") === (cur.roaster || "")))).slice(0,4);
   if (!(cur && cur.cat)) body += taste(S.taste, "b") +`<label>Note (optional)</label><input type="text" id="note" placeholder="Tasting notes, tweaks…" value="${esc(S.note)}">
     <button class="btn" data-act="log">Log this brew</button>`;
-  if (past.length) body += `<h3>Previous brews</h3><div class="card">${past.map(rowHtml).join("")}</div>`;
+  if (past.length) body += `<h3>Previous brews</h3><div class="card">${past.map(x => hRow(x,0,false)).join("")}</div>`;
   $("#build").innerHTML = `<div class="chips">${chips}<button class="chip add" data-act="addbean">+ New bean</button></div>${body}`;
 }
 
@@ -397,11 +401,37 @@ function logBrew(){
   LOG.unshift(e); save(); S.note = ""; S.taste = 0; build();
 }
 
+
+// ===== One combined history (a brew and its grind are the same moment) =====
+function history(){
+  const used = new Set(), out = [];
+  GRINDS.forEach(g => {
+    const l = LOG.find(e => !used.has(e) && e.t === g.t && e.method === g.method && (e.bean||"") === (g.bean||""));
+    if (l) used.add(l);
+    out.push({t:g.t, method:g.method, roaster:g.roaster, bean:g.bean, grind:g.grind, dose:g.dose, rpm:g.rpm, taste:g.taste || (l && l.taste) || 0, note:g.note || (l && l.note) || "", by:g.by || (l && l.by) || "", g, l});
+  });
+  LOG.forEach(l => {
+    if (used.has(l)) return;
+    const x = {t:l.t, method:l.method, roaster:l.roaster, bean:l.bean, taste:l.taste || 0, note:l.note || "", by:l.by || "", summary:l.summary || "", l};
+    const m = /^([\d.]+)g · grind ([\d.]+) @ ?(\d+)rpm/.exec(x.summary);
+    if (m) { x.dose = +m[1]; x.grind = +m[2]; x.rpm = +m[3]; }
+    out.push(x);
+  });
+  return out.sort((a,b) => b.t - a.t);
+}
+let HIST = [];
+function hRow(x, i, del){
+  const d = new Date(x.t).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
+  let right;
+  if (x.grind != null) right = `<span class="hs"><span class="hg">${x.grind}</span><span class="hm">${x.dose}g · ${x.rpm}rpm</span></span>`;
+  else { const parts = x.summary.split(" · "); right = `<span class="hs"><span class="hm" style="margin:0;font-size:15px">${esc(parts[0] || "")}</span></span>`; x.more = parts.slice(1).join(" · "); }
+  const sub = [MN[x.method] || x.method, d, x.by ? esc(x.by) : "", x.more ? esc(x.more) : ""].filter(Boolean).join(" · ") + (x.taste ? " · " + tdots(x.taste) : "") + (x.note ? " · " + esc(x.note) : "");
+  return `<div class="row"><div>${who(x.method==="mocca" ? (x.roaster || "Pre-ground") : x.roaster, x.bean || "Moccamaster brew")}<span class="sub">${sub}</span></div><div class="hrow">${right}${del ? `<button class="x" data-delh="${i}" aria-label="Delete">×</button>` : ""}</div></div>`;
+}
 function renderLog(){
   updTag();
-  renderBrews();
-  $("#log").insertAdjacentHTML("afterbegin", `<h3 style="margin-top:0">Brews</h3>`);
-  $("#log").insertAdjacentHTML("beforeend", `<h3>Grind history</h3>` + (GRINDS.length ? `<div class="card">${GRINDS.map(gRow).join("")}</div>` : `<p class="note">No grinds logged yet. Use the Dial tab to log one.</p>`));
+  HIST = history();
+  $("#log").innerHTML = `<h3 style="margin-top:0">History</h3>` + (HIST.length ? `<div class="card">${HIST.map((x,i) => hRow(x,i,true)).join("")}</div>` : `<p class="note">Nothing logged yet. Build a recipe and tap “Log this brew”, or log a grind on the Dial tab.</p>`);
 }
 function renderBrews(){
   const tag = Object.fromEntries(METHODS);
@@ -595,7 +625,11 @@ document.addEventListener("change", e => {
 });
 
 // ===== Shared sync between devices =====
+// Sign in once per device. The server remembers the device with a long-lived cookie, and the
+// name and passcode are also kept on the device, so there is nothing to re-enter later.
+function readCookie(n){ const m = document.cookie.match(new RegExp("(?:^|; )" + n + "=([^;]*)")); return m ? decodeURIComponent(m[1]) : ""; }
 let SY = {}; try { SY = JSON.parse(localStorage.getItem("dsync") || "{}") || {}; } catch (e) { SY = {}; }
+if (!SY.name) { const cn = readCookie("dialled_name"); if (cn) SY.name = cn; }
 let TOMB = {}; try { TOMB = JSON.parse(localStorage.getItem("dtomb") || "{}") || {}; } catch (e) { TOMB = {}; }
 function saveSY(){ try { localStorage.setItem("dsync", JSON.stringify({pass:SY.pass,name:SY.name})); } catch (e) {} }
 function saveT(){ try { localStorage.setItem("dtomb", JSON.stringify(TOMB)); } catch (e) {} }
@@ -609,64 +643,76 @@ function stamp(){
 }
 const _save = save, _saveG = saveG, _saveMy = saveMy;
 let syncTimer = null;
-function sched(){ if (SY.pass) { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 1200); } }
+function sched(){ if (SY.name && !SY.bad) { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 1200); } }
 save = function(){ stamp(); _save(); sched(); };
 saveG = function(){ stamp(); _saveG(); sched(); };
 saveMy = function(){ stamp(); _saveMy(); sched(); };
 let SYNCING = false, SYMSG = "";
 function syMsg(t){ SYMSG = t; const el = document.getElementById("symsg"); if (el) el.textContent = t; }
+// Returns "ok", "bad" (passcode refused) or "off" (couldn't reach the server)
 async function sync(){
-  if (!SY.pass || SYNCING) return;
+  if (!SY.name || SYNCING) return "off";
   SYNCING = true; stamp();
   try {
-    syMsg("Syncing…");
-    const r = await fetch("/api/sync", {method:"POST", headers:{"content-type":"application/json","x-passcode":encodeURIComponent(SY.pass)}, body:JSON.stringify({brews:LOG,grinds:GRINDS,beans:MYBEANS,tombs:TOMB})});
-    if (r.status === 401) { syMsg("That passcode wasn't accepted. Check it and try again."); return; }
+    const headers = {"content-type":"application/json"};
+    if (SY.pass) headers["x-passcode"] = encodeURIComponent(SY.pass);
+    const r = await fetch("/api/sync", {method:"POST", headers, credentials:"same-origin", body:JSON.stringify({name:SY.name,brews:LOG,grinds:GRINDS,beans:MYBEANS,tombs:TOMB})});
+    if (r.status === 401) { SY.bad = true; syMsg("This device needs the family passcode again."); return "bad"; }
     if (!r.ok) throw new Error(r.status);
     const d = await r.json();
+    SY.bad = false;
     const before = JSON.stringify([LOG,GRINDS,MYBEANS]);
     LOG = Object.values(d.brews).sort((a,b) => b.t - a.t);
     GRINDS = Object.values(d.grinds).sort((a,b) => b.t - a.t);
     MYBEANS = Object.values(d.beans);
     TOMB = d.tombs || {};
     _save(); _saveG(); _saveMy(); saveT();
-    const changed = before !== JSON.stringify([LOG,GRINDS,MYBEANS]);
-    if (changed) {
+    if (before !== JSON.stringify([LOG,GRINDS,MYBEANS])) {
       refresh(); updTag();
       if (S.tab === "log") renderLog();
       else if (S.tab === "build" && !S.adding) build();
       else if (S.tab === "wheel") { setupWheel(); gInfo(); }
     }
-    syMsg("Synced " + new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}) + " as " + SY.name + ".");
+    syMsg("Last synced " + new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}) + ". It syncs by itself.");
+    return "ok";
   } catch (e) {
     syMsg("Can't reach the server. Your entries are saved here and will sync when you're back online.");
+    return "off";
   } finally { SYNCING = false; }
 }
 let SYUI = {name:""};
 function syncCard(){
-  if (SY.pass) return `<h3>Shared with ${SY.name === "Skye" ? "Paul" : SY.name === "Paul" ? "Skye" : "your partner"}</h3><div class="card"><p class="note" style="margin-top:0">Signed in as <b style="color:var(--y)">${esc(SY.name)}</b>. Brews, grinds and beans you add show up on both phones.</p><button class="btn" data-act="syncnow">Sync now</button><button class="btn ghost" data-act="syncoff" style="margin-top:10px">Disconnect this device</button><p class="note" id="symsg" style="margin:12px 0 0">${esc(SYMSG)}</p></div>`;
-  return `<h3>Share between devices</h3><div class="card"><p class="note" style="margin-top:0">Connect so Paul and Skye see each other's brews and grinds.</p><label>Who is using this device?</label><div class="chips">${["Paul","Skye"].map(n => `<button class="chip ${SYUI.name===n?"on":""}" data-sname="${n}">${n}</button>`).join("")}</div><label>Family passcode</label><input type="password" id="sy_pass" placeholder="The passcode you set in Netlify" autocomplete="off"><button class="btn" data-act="syncconnect" style="margin-top:14px">Connect</button><p class="note warn" id="symsg" style="margin:12px 0 0">${esc(SYMSG)}</p></div>`;
+  if (SY.name && !SY.bad) return `<h3>Shared with ${SY.name === "Skye" ? "Paul" : SY.name === "Paul" ? "Skye" : "your partner"}</h3><div class="card"><p class="note" style="margin-top:0">This device is <b style="color:var(--y)">${esc(SY.name)}</b>. Everything you log appears on the other phone automatically, and this phone stays signed in.</p><button class="btn ghost" data-act="syncnow">Sync now</button><button class="btn ghost" data-act="syncoff" style="margin-top:10px;border-color:var(--line);color:var(--mut)">Sign out of sharing</button><p class="note" id="symsg" style="margin:12px 0 0">${esc(SYMSG)}</p></div>`;
+  if (!SYUI.name && SY.name) SYUI.name = SY.name;
+  return `<h3>Share between devices</h3><div class="card"><p class="note" style="margin-top:0">${SY.bad ? "This device needs the family passcode again." : "Sign in once on each phone so Paul and Skye see each other's brews."}</p><label>Who is using this device?</label><div class="chips">${["Paul","Skye"].map(n => `<button class="chip ${SYUI.name===n?"on":""}" data-sname="${n}">${n}</button>`).join("")}</div><label>Family passcode</label><input type="password" id="sy_pass" placeholder="The passcode you set in Netlify" autocomplete="current-password"><button class="btn" data-act="syncconnect" style="margin-top:14px">Connect</button><p class="note warn" id="symsg" style="margin:12px 0 0">${esc(SYMSG)}</p></div>`;
 }
 const _renderLog2 = renderLog;
 renderLog = function(){ _renderLog2(); const bk = [...document.querySelectorAll("#log h3")].find(x => x.textContent === "Backup"); if (bk) bk.insertAdjacentHTML("beforebegin", syncCard()); };
-document.addEventListener("click", e => {
+document.addEventListener("click", async e => {
+  const dh = e.target.closest("[data-delh]");
+  if (dh) { const x = HIST[+dh.dataset.delh]; if (x) { if (x.l) { const i = LOG.indexOf(x.l); if (i >= 0) tomb(LOG.splice(i,1)[0]); } if (x.g) { const i = GRINDS.indexOf(x.g); if (i >= 0) tomb(GRINDS.splice(i,1)[0]); } save(); saveG(); refresh(); renderLog(); } return; }
   const sn = e.target.closest("[data-sname]");
   if (sn) { SYUI.name = sn.dataset.sname; const pw = (document.getElementById("sy_pass")||{}).value; renderLog(); const el = document.getElementById("sy_pass"); if (el && pw) el.value = pw; return; }
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
   if (a === "syncconnect") {
-    const pass = (document.getElementById("sy_pass")||{}).value || "";
+    const pass = ((document.getElementById("sy_pass")||{}).value || "").trim();
     if (!SYUI.name) { syMsg("Pick Paul or Skye first."); return; }
-    if (!pass.trim()) { syMsg("Enter the family passcode."); return; }
-    SY = {pass:pass.trim(), name:SYUI.name}; saveSY(); stamp(); _save(); _saveG(); _saveMy();
-    sync().then(() => { if (!SYMSG.startsWith("That passcode")) renderLog(); else { SY = {}; saveSY(); renderLog(); syMsg("That passcode wasn't accepted. Check it and try again."); } });
+    if (!pass) { syMsg("Enter the family passcode."); return; }
+    const prev = SY; SY = {pass, name:SYUI.name}; saveSY(); stamp(); _save(); _saveG(); _saveMy();
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (x) {}
+    syMsg("Connecting…");
+    const res = await sync();
+    if (res === "bad") { SY = prev.name ? prev : {}; saveSY(); SYMSG = "That passcode wasn't accepted. Check it and try again."; renderLog(); }
+    else if (res === "off") { SYMSG = "Can't reach the server yet. Check you're online and that the Netlify deploy has finished."; SY = prev.name ? prev : {}; saveSY(); renderLog(); }
+    else renderLog();
   } else if (a === "syncnow") sync();
-  else if (a === "syncoff") { SY = {}; saveSY(); SYMSG = ""; renderLog(); }
+  else if (a === "syncoff") { SY = {}; saveSY(); SYMSG = ""; document.cookie = "dialled_name=; Max-Age=0; Path=/"; renderLog(); }
 });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sync(); });
 addEventListener("online", () => sync());
 setInterval(() => { if (document.visibilityState === "visible") sync(); }, 120000);
-if (SY.pass) sync();
+if (SY.name) sync();
 // ===== Offline support =====
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
