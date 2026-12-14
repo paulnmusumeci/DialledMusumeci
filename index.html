@@ -28,7 +28,7 @@ nav button.on{color:var(--y);border-color:var(--y)}
 .chip{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:14px;cursor:pointer}
 .chip.on{background:var(--y);color:#000;border-color:var(--y);font-weight:600}
 label{display:block;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:1px;margin:0 0 6px}
-select,input[type=text]{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:16px;margin-bottom:16px}
+select,input[type=text],input[type=password]{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:16px;margin-bottom:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center}
 .big{font-size:34px;font-weight:700;color:var(--y);line-height:1.1}.big small{font-size:15px;color:var(--fg);font-weight:400}
@@ -54,6 +54,13 @@ h3{font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:1px;m
 .near.hit{border-color:var(--y)}.near b{color:var(--y)}
 .ro{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:1px;margin-bottom:3px}
 .bn{display:block;font-size:16px;font-weight:600;color:var(--fg);text-transform:none;letter-spacing:0}
+.lc{text-transform:none}
+.mp-band{fill:var(--y);opacity:.14}
+.mp-dot{fill:var(--y);opacity:.9}
+.mp-dot.lo{fill:none;stroke:var(--y);stroke-width:1.6;opacity:.8}
+.mp-now{stroke:#fff;stroke-width:1.2;stroke-dasharray:3 3;opacity:.8}
+.mp-t{fill:var(--mut);font-size:10px;font-family:inherit}
+.mp-ax{stroke:#2a2a2a;stroke-width:1}
 .sub{display:block;color:var(--mut);font-size:12px;margin-top:4px;font-weight:400}
 .hs{text-align:right;white-space:nowrap}
 .hg{display:block;font-family:"Space Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:26px;line-height:1;color:var(--y)}
@@ -93,8 +100,8 @@ nav{gap:4px;padding:4px;background:#0d0d0d;border:1px solid var(--line);border-r
 nav button{border:0;border-radius:999px;padding:11px 0;font-weight:600;transition:background .18s,color .18s}
 nav button.on{background:var(--y);color:#000}
 nav button:focus-visible,.chip:focus-visible,.btn:focus-visible,.taste button:focus-visible,.near:focus-visible{outline:2px solid var(--y);outline-offset:2px}
-select,input[type=text]{background-color:var(--card);transition:border-color .15s}
-select:focus,input[type=text]:focus{outline:none;border-color:var(--y)}
+select,input[type=text],input[type=password]{background-color:var(--card);transition:border-color .15s}
+select:focus,input[type=text]:focus,input[type=password]:focus{outline:none;border-color:var(--y)}
 select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23FFD60A' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;padding-right:42px}
 .card{background:linear-gradient(180deg,#171717,#0c0c0c);border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
 .chip{transition:background .15s,transform .1s,border-color .15s}
@@ -147,14 +154,15 @@ h3::after{content:"";flex:1;height:1px;background:var(--line)}
     <div class="chips" id="gm"></div>
     <label>Roaster</label><select id="g_rosel"></select><input type="text" id="g_ro" class="hide" placeholder="Type the roaster" autocomplete="off" style="margin-top:8px">
     <label>Bean</label><select id="g_beansel"></select><input type="text" id="g_bn" class="hide" placeholder="Type the bean name" autocomplete="off" style="margin-top:8px">
-    <div class="g2"><div><label>Dose (g)</label><input type="text" inputmode="decimal" id="g_dose"></div><div><label>RPM</label><input type="text" inputmode="numeric" id="g_rpm"></div></div>
+    <div class="g2"><div><label>Dose (<span class="lc">g</span>)</label><input type="text" inputmode="decimal" id="g_dose"></div><div><label>RPM</label><input type="text" inputmode="numeric" id="g_rpm"></div></div>
     <div id="gtaste"></div>
-    <label>Note (optional)</label><input type="text" id="g_note" placeholder="How did it taste?" autocomplete="off">
+    <label>Notes</label><input type="text" id="g_note" placeholder="How did it taste?" autocomplete="off">
     <p class="note" id="glast" style="margin:0 0 14px"></p>
     <div id="gsug"></div>
     <button class="btn" id="gbtn" data-act="grind">Log grind</button>
     <button class="btn ghost" data-act="openbuild" style="margin-top:10px">Open recipe in Build</button>
   </div>
+  <div id="gmap"></div>
   <div id="ghist"></div>
   <datalist id="dl_ro"></datalist><datalist id="dl_bn"></datalist>
 </div>
@@ -203,7 +211,7 @@ const GUIDE = [["Turkish",0,1.7],["Espresso",0.9,4.7],["Filter machine",3.2,14.6
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let S = {tab:"build",method:"espresso",roaster:"",bean:-1,cups:4,ratio:"sca",note:"",taste:0,mbean:""};
+let S = {tab:"build",method:"espresso",roaster:"",bean:-1,cups:4,ratio:"sca",note:"",taste:0,mbean:"",yield:""};
 let LOG = [];
 try { LOG = JSON.parse(localStorage.getItem("brewlog") || "[]"); } catch (e) { LOG = []; }
 function save(){ try { localStorage.setItem("brewlog", JSON.stringify(LOG)); } catch (e) {} }
@@ -266,7 +274,7 @@ function suggestOld(){
   return {...out(last.grind + move), why: move ? `Your last one (${last.grind}) tasted ${last.taste === 1 ? "very bitter" : "bitter"}. Trying ${last.taste === 1 ? "two steps" : "one step"} coarser.` : `Your last one (${last.grind}) was balanced. Staying put — rate a few more and I’ll fine-tune.`};
 }
 const gmatch = () => ALL.find(r => key(r.method,r.roaster,r.bean) === key(G.method,G.roaster,G.bean));
-function gRow(g,i){ return `<div class="row"><div>${who(g.roaster,g.bean)}<span class="sub">${MN[g.method]} · ${dt(g.t)}${g.by?" · "+esc(g.by):""} · ${g.dose}g · ${g.rpm}rpm${g.taste?" · "+tdots(g.taste):""}${g.note?" · "+esc(g.note):""}</span></div><div style="white-space:nowrap"><b style="font-size:22px">${g.grind}</b> <button class="x" data-delg="${i}" aria-label="Delete">×</button></div></div>`; }
+function gRow(g,i){ return `<div class="row"><div>${who(g.roaster,g.bean)}<span class="sub">${MN[g.method]} · ${dt(g.t)}${g.by?" · "+esc(g.by):""} · ${g.dose}g${g.yield?" → "+g.yield+"g":""} · ${g.rpm}rpm${g.taste?" · "+tdots(g.taste):""}${g.note?" · "+esc(g.note):""}</span></div><div style="white-space:nowrap"><b style="font-size:22px">${g.grind}</b> <button class="x" data-delg="${i}" aria-label="Delete">×</button></div></div>`; }
 let GNEWRO = false, GNEWBN = false;
 function gPick(b){
   G.bean = b.bean;
@@ -326,6 +334,33 @@ function fillForm(){
   $("#g_ro").value = G.roaster; $("#g_bn").value = G.bean; $("#g_dose").value = G.dose; $("#g_rpm").value = G.rpm;
   gInfo();
 }
+let MAPDOM = null;
+function mapHtml(){
+  if (!G.bean.trim()) return "";
+  const pts = GRINDS.filter(g => g.taste && key(g.method,g.roaster,g.bean) === key(G.method,G.roaster,G.bean));
+  MAPDOM = null;
+  if (pts.length < 2) return `<h3>Grind vs taste</h3><div class="card"><p class="note" style="margin:0">Rate a few shots with the taste scale and a map of your sweet spot appears here.</p></div>`;
+  const gs = pts.map(g => g.grind), lo = Math.min(...gs), hi = Math.max(...gs);
+  const span = Math.max(hi - lo, (STEP[G.method] || 0.1) * 6), x0 = lo - span * 0.3, x1 = hi + span * 0.3;
+  const W = 320, H = 156, L = 10, R = 10, T = 10, B = 26;
+  const X = v => L + (v - x0) / (x1 - x0) * (W - L - R), Y = t => T + (5 - t) / 4 * (H - T - B);
+  const good = pts.filter(g => g.taste >= 4);
+  let band = "", cap;
+  if (good.length) {
+    const gl = Math.min(...good.map(g => g.grind)), gh = Math.max(...good.map(g => g.grind)), pad = span * 0.06;
+    band = `<rect class="mp-band" x="${X(gl - pad).toFixed(1)}" y="${T - 4}" width="${(X(gh + pad) - X(gl - pad)).toFixed(1)}" height="${H - T - B + 8}" rx="6"/>`;
+    cap = gl === gh ? `Your smooth shots (4–5) were at ${gl}.` : `Your smooth shots (4–5) sit between ${gl} and ${gh}.`;
+  } else cap = "None rated 4–5 yet. Keep rating and the sweet spot will show.";
+  const dots = pts.map(g => `<circle class="mp-dot ${g.taste >= 4 ? "" : "lo"}" cx="${X(g.grind).toFixed(1)}" cy="${Y(g.taste).toFixed(1)}" r="5"/>`).join("");
+  const ticks = [lo, (lo + hi) / 2, hi].map((v, i) => `<text class="mp-t" x="${X(v).toFixed(1)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === 2 ? "end" : "middle"}">${+v.toFixed(2)}</text>`).join("");
+  MAPDOM = {x0, x1, L, R, W};
+  const nx = Math.max(L, Math.min(W - R, X(wheelVal())));
+  return `<h3>Grind vs taste</h3><div class="card"><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Your logged grinds plotted against taste rating">
+    ${band}<line class="mp-ax" x1="${L}" x2="${W - R}" y1="${H - B + 6}" y2="${H - B + 6}"/>
+    <text class="mp-t" x="${L + 2}" y="${T + 4}">smooth</text><text class="mp-t" x="${L + 2}" y="${H - B - 2}">bitter</text>
+    ${dots}${ticks}<line class="mp-now" id="mapnow" x1="${nx}" x2="${nx}" y1="${T - 4}" y2="${H - B + 6}"/></svg>
+    <p class="note" style="margin:10px 0 0">${cap} The white line follows the dial.</p></div>`;
+}
 function gInfo(){
   const m = gmatch();
   $("#gbtn").textContent = "Log grind at " + wheelVal().toFixed(2);
@@ -338,6 +373,7 @@ function gInfo(){
   $("#gsug").innerHTML = !G.bean.trim() ? "" : LASTSUG
     ? `<div style="border:1px solid var(--y);border-radius:12px;padding:14px;margin:0 0 14px"><div class="cap" style="margin:0 0 6px">Suggested next</div><div><span class="big" style="font-size:30px">${LASTSUG.grind}</span> <span style="color:var(--mut)">@ ${LASTSUG.rpm}rpm · ${LASTSUG.dose}g</span></div><p class="note" style="margin:8px 0 12px">${LASTSUG.why}</p><button class="chip on" data-act="usesug">Use on dial</button></div>`
     : `<p class="note" style="margin:0 0 14px">Log a few grinds for this bean and I’ll suggest a setting from your average. Add taste ratings and it will favour the ones you liked.</p>`;
+  $("#gmap").innerHTML = mapHtml();
   $("#ghist").innerHTML = G.bean.trim() ? `<h3>History for this bean${avg ? " · taste avg " + avg + "/5" : ""}</h3>` + (h.length ? `<div class="card">${h.map(([g,i]) => gRow(g,i)).join("")}</div>` : `<p class="note">No grinds logged yet.</p>`) : "";
 }
 function logGrind(){
@@ -376,7 +412,7 @@ function moccaList(){
   return m;
 }
 function moccaRoaster(bean){ for (const [ro,s] of moccaList()) if (s.has(bean)) return ro === "Other" ? "" : ro; return ""; }
-const taste = (cur, k) => `<label>Taste (optional)</label><div class="taste"><span>Bitter</span>${[1,2,3,4,5].map(n => `<button class="${cur===n?"on":""}" data-taste="${k}:${n}">${n}</button>`).join("")}<span>Smooth</span></div>`;
+const taste = (cur, k) => `<label>Taste</label><div class="taste"><span>Bitter</span>${[1,2,3,4,5].map(n => `<button class="${cur===n?"on":""}" data-taste="${k}:${n}">${n}</button>`).join("")}<span>Smooth</span></div>`;
 const tdots = n => n ? `<span class="warn">${"●".repeat(n)}</span><span style="color:#444">${"●".repeat(5-n)}</span>` : "";
 const who = (ro, b) => `<span class="ro">${esc(ro || "Other")}</span><span class="bn">${esc(b)}</span>`;
 
@@ -394,7 +430,7 @@ function nav(){
 // ===== Adjust a bean's settings (existing or new) =====
 function adjState(r){
   const kk = key(S.method, r.roaster, r.bean);
-  if (S.adjKey !== kk) { S.adjKey = kk; S.adjOn = false; S.adj = null; }
+  if (S.adjKey !== kk) { S.adjKey = kk; S.adjOn = false; S.adj = null; S.yield = ""; }
   return S.adjOn && S.adj ? S.adj : {dose:r.dose, grind:r.grind, rpm:r.rpm};
 }
 function statsHtml(r){
@@ -404,9 +440,9 @@ function statsHtml(r){
       <div><div class="big">${r.grind}</div><div class="cap">Grind</div></div>
       <div><div class="big">${r.rpm}</div><div class="cap">RPM</div></div></div>
       <button class="btn ghost" data-act="adjust" style="margin-top:16px">Change settings</button>`;
-  return `<div class="grid">${[["dose","Dose (g)"],["grind","Grind"],["rpm","RPM"]].map(([k,l]) => `<div><label style="margin-top:0">${l}</label><input type="text" inputmode="decimal" id="adj_${k}" value="${esc(v[k])}"></div>`).join("")}</div>
-      <p class="note" id="adj_err" style="margin:10px 0 0">Type the new numbers. Log the brew below, or just save them. Either way they become this bean's saved settings.</p>
-      <div style="display:flex;gap:10px;margin-top:12px"><button class="btn" data-act="savesettings" style="flex:1;margin:0">Save settings</button><button class="btn ghost" data-act="adjreset" style="flex:1;margin:0">Cancel</button></div>`;
+  return `<div class="grid">${[["dose",'Dose (<span class="lc">g</span>)'],["grind","Grind"],["rpm","RPM"]].map(([k,l]) => `<div><label style="margin-top:0">${l}</label><input type="text" inputmode="decimal" id="adj_${k}" value="${esc(v[k])}"></div>`).join("")}</div>
+      <p class="note" id="adj_err" style="margin:10px 0 0">Nothing is saved until you tap Log this brew below. Then these numbers become this bean's saved settings.</p>
+      <button class="btn ghost" data-act="adjreset" style="margin-top:12px">Back to saved settings</button>`;
 }
 function readAdj(r){
   const v = adjState(r), dose = +v.dose, grind = +v.grind, rpm = +v.rpm;
@@ -427,11 +463,29 @@ document.addEventListener("click", e => {
   const a = b.dataset.act;
   if (a === "adjust") { const r = beansOf(S.method, S.roaster)[S.bean]; if (r && !r.cat) { S.adjKey = key(S.method, r.roaster, r.bean); S.adjOn = true; S.adj = {dose:String(r.dose), grind:String(r.grind), rpm:String(r.rpm)}; build(); } }
   else if (a === "adjreset") { S.adjOn = false; S.adj = null; build(); }
-  else if (a === "savesettings") saveSettings();
 });
 document.addEventListener("input", e => {
   const m = /^adj_(dose|grind|rpm)$/.exec(e.target.id || "");
   if (m && S.adj) S.adj[m[1]] = e.target.value;
+});
+
+// ===== Grams pulled (espresso) =====
+function yieldTarget(r, dose){ const q = (YIELD[r.roaster] && YIELD[r.roaster][r.bean]) || 2; return Math.round(dose * q * 10) / 10; }
+function ratioText(){
+  const out = +S.yield; if (!S.yield.trim()) return "";
+  const r = beansOf(S.method, S.roaster)[S.bean]; if (!r || r.cat) return "";
+  const dose = +adjState(r).dose;
+  if (!(out > 0)) return "Enter the grams as a number.";
+  return dose > 0 ? `${dose}g in, ${out}g out · ratio 1:${(out / dose).toFixed(1)}` : "";
+}
+function yieldField(r){
+  if (!r || r.cat) return "";
+  const dose = +adjState(r).dose;
+  return `<label>Pulled (<span class="lc">g</span>)</label><input type="text" inputmode="decimal" id="yield" placeholder="${dose > 0 ? "Aim for about " + yieldTarget(r, dose) : "Grams in the cup"}" value="${esc(S.yield)}"><p class="note" id="yratio" style="margin:8px 0 0">${esc(ratioText())}</p>`;
+}
+document.addEventListener("input", e => {
+  if (e.target.id === "yield") { S.yield = e.target.value; const el = document.getElementById("yratio"); if (el) el.textContent = ratioText(); }
+  else if (/^adj_(dose|grind|rpm)$/.test(e.target.id || "")) { const el = document.getElementById("yratio"); if (el) el.textContent = ratioText(); }
 });
 function build(){
   updTag();
@@ -464,7 +518,7 @@ function build(){
   }
   const cur = S.method === "mocca" ? null : beansOf(S.method, S.roaster)[S.bean];
   const past = history().filter(l => l.method === S.method && (!cur || (l.bean === cur.bean && (l.roaster || "") === (cur.roaster || "")))).slice(0,4);
-  if (!(cur && cur.cat)) body += taste(S.taste, "b") +`<label>Note (optional)</label><input type="text" id="note" placeholder="Tasting notes, tweaks…" value="${esc(S.note)}">
+  if (!(cur && cur.cat)) body += (S.method === "espresso" ? yieldField(cur) : "") + taste(S.taste, "b") + `<label>Notes</label><input type="text" id="note" placeholder="Tasting notes, tweaks…" value="${esc(S.note)}">
     <button class="btn" data-act="log">Log this brew</button>`;
   if (past.length) body += `<h3>Previous brews</h3><div class="card">${past.map(x => hRow(x,0,false)).join("")}</div>`;
   $("#build").innerHTML = `<div class="chips">${chips}<button class="chip add" data-act="addbean">+ New bean</button></div>${body}`;
@@ -476,18 +530,21 @@ function rowHtml(l, i){
 }
 
 function logBrew(){
-  let e, vals = null;
+  let e, vals = null, out = null;
   if (S.method === "mocca") {
     const m = MOCCA.find(x => x.cups === S.cups) || MOCCA[1];
     e = {t:Date.now(),method:"mocca",roaster:moccaRoaster(S.mbean),bean:S.mbean,taste:S.taste,summary:`${m[S.ratio]}g / ${m.ml}mL · ${RATIOS.find(r=>r[0]===S.ratio)[1]}`,note:S.note};
   } else {
     const r = beansOf(S.method, S.roaster)[S.bean];
     vals = readAdj(r); if (!vals) return;
+    if (S.method === "espresso" && S.yield.trim() && !(+S.yield > 0)) { const el = document.getElementById("yratio"); if (el) { el.textContent = "Enter the grams pulled as a number, or leave it empty."; el.classList.add("warn"); } return; }
+    out = S.method === "espresso" && +S.yield > 0 ? +S.yield : null;
     e = {t:Date.now(),method:S.method,roaster:r.roaster,bean:r.bean,taste:S.taste,summary:`${vals.dose}g · grind ${vals.grind} @ ${vals.rpm}rpm`,note:S.note};
+    if (out) e.yield = out;
   }
   const cur2 = S.method === "mocca" ? null : beansOf(S.method, S.roaster)[S.bean];
-  if (cur2) { GRINDS.unshift({t:e.t,method:cur2.method,roaster:cur2.roaster,bean:cur2.bean,grind:vals.grind,rpm:vals.rpm,dose:vals.dose,taste:S.taste,note:S.note.trim()}); saveG(); refresh(); }
-  LOG.unshift(e); save(); S.note = ""; S.taste = 0; S.adjOn = false; S.adj = null; build();
+  if (cur2) { GRINDS.unshift({t:e.t,method:cur2.method,roaster:cur2.roaster,bean:cur2.bean,grind:vals.grind,rpm:vals.rpm,dose:vals.dose,taste:S.taste,note:S.note.trim(),...(out ? {yield:out} : {})}); saveG(); refresh(); }
+  LOG.unshift(e); save(); S.note = ""; S.taste = 0; S.yield = ""; S.adjOn = false; S.adj = null; build();
 }
 
 
@@ -497,11 +554,11 @@ function history(){
   GRINDS.forEach(g => {
     const l = LOG.find(e => !used.has(e) && e.t === g.t && e.method === g.method && (e.bean||"") === (g.bean||""));
     if (l) used.add(l);
-    out.push({t:g.t, method:g.method, roaster:g.roaster, bean:g.bean, grind:g.grind, dose:g.dose, rpm:g.rpm, taste:g.taste || (l && l.taste) || 0, note:g.note || (l && l.note) || "", by:g.by || (l && l.by) || "", g, l});
+    out.push({t:g.t, method:g.method, roaster:g.roaster, bean:g.bean, grind:g.grind, dose:g.dose, rpm:g.rpm, yield:g.yield || (l && l.yield) || 0, taste:g.taste || (l && l.taste) || 0, note:g.note || (l && l.note) || "", by:g.by || (l && l.by) || "", g, l});
   });
   LOG.forEach(l => {
     if (used.has(l)) return;
-    const x = {t:l.t, method:l.method, roaster:l.roaster, bean:l.bean, taste:l.taste || 0, note:l.note || "", by:l.by || "", summary:l.summary || "", l};
+    const x = {t:l.t, method:l.method, roaster:l.roaster, bean:l.bean, yield:l.yield || 0, taste:l.taste || 0, note:l.note || "", by:l.by || "", summary:l.summary || "", l};
     const m = /^([\d.]+)g · grind ([\d.]+) @ ?(\d+)rpm/.exec(x.summary);
     if (m) { x.dose = +m[1]; x.grind = +m[2]; x.rpm = +m[3]; }
     out.push(x);
@@ -512,9 +569,9 @@ let HIST = [];
 function hRow(x, i, del){
   const d = new Date(x.t).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
   let right;
-  if (x.grind != null) right = `<span class="hs"><span class="hg">${x.grind}</span><span class="hm">${x.dose}g · ${x.rpm}rpm</span></span>`;
+  if (x.grind != null) right = `<span class="hs"><span class="hg">${x.grind}</span><span class="hm">${x.dose}g${x.yield ? " → " + x.yield + "g" : ""} · ${x.rpm}rpm</span></span>`;
   else { const parts = x.summary.split(" · "); right = `<span class="hs"><span class="hm" style="margin:0;font-size:15px">${esc(parts[0] || "")}</span></span>`; x.more = parts.slice(1).join(" · "); }
-  const sub = [MN[x.method] || x.method, d, x.by ? esc(x.by) : "", x.more ? esc(x.more) : ""].filter(Boolean).join(" · ") + (x.taste ? " · " + tdots(x.taste) : "") + (x.note ? " · " + esc(x.note) : "");
+  const sub = [MN[x.method] || x.method, d, x.by ? esc(x.by) : "", x.more ? esc(x.more) : "", x.yield && x.dose ? "1:" + (x.yield / x.dose).toFixed(1) : ""].filter(Boolean).join(" · ") + (x.taste ? " · " + tdots(x.taste) : "") + (x.note ? " · " + esc(x.note) : "");
   return `<div class="row"><div>${who(x.method==="mocca" ? (x.roaster || "Pre-ground") : x.roaster, x.bean || "Moccamaster brew")}<span class="sub">${sub}</span></div><div class="hrow">${right}${del ? `<button class="x" data-delh="${i}" aria-label="Delete">×</button>` : ""}</div></div>`;
 }
 function renderLog(){
@@ -545,6 +602,8 @@ function setupWheel(){
 function wheelVal(){ return Math.round($("#wheel").scrollLeft / U * 20) / 20; }
 function wheelMove(){
   const v = wheelVal();
+  const mn = document.getElementById("mapnow");
+  if (mn && MAPDOM) { const x = Math.max(MAPDOM.L, Math.min(MAPDOM.W - MAPDOM.R, MAPDOM.L + (v - MAPDOM.x0) / (MAPDOM.x1 - MAPDOM.x0) * (MAPDOM.W - MAPDOM.L - MAPDOM.R))); mn.setAttribute("x1", x); mn.setAttribute("x2", x); }
   $("#val").textContent = v.toFixed(2);
   const rg = document.getElementById("ringg"); if (rg) rg.style.transform = `rotate(${v * 15}deg)`;
   const gb = $("#gbtn"); if (gb) gb.textContent = "Log grind at " + v.toFixed(2);
@@ -575,7 +634,7 @@ function newA(){
 function addFormHtml(){
   const ros = [...new Set(ALL.map(r => r.roaster).concat(MYBEANS.map(b => b.roaster)).filter(Boolean))];
   const uses = [["espresso","Espresso"],["cold","Cold brew"],["aero","Aeropress"],["mocca","Moccamaster"]].map(([k,v]) => `<button class="chip ${A.uses[k]?"on":""}" data-use="${k}">${v}</button>`).join("");
-  const recipe = m => A.uses[m] ? `<div class="card"><h3 style="margin-top:0">${MN[m]} starting recipe</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"><div><label>Dose (g)</label><input type="text" inputmode="decimal" id="a_dose_${m}" value="${esc(A.v[m].dose)}"></div><div><label>Grind</label><input type="text" inputmode="decimal" id="a_grind_${m}" value="${esc(A.v[m].grind)}"></div><div><label>RPM</label><input type="text" inputmode="numeric" id="a_rpm_${m}" value="${esc(A.v[m].rpm)}"></div></div><p class="note" style="margin:0">A rough starting point is fine. Fine-tune it on the Dial tab and the app learns from each grind you log.</p>${yieldHtml(m, A.roaster.trim(), A.bean.trim(), A.v[m].dose)}</div>` : "";
+  const recipe = m => A.uses[m] ? `<div class="card"><h3 style="margin-top:0">${MN[m]} starting recipe</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"><div><label>Dose (<span class="lc">g</span>)</label><input type="text" inputmode="decimal" id="a_dose_${m}" value="${esc(A.v[m].dose)}"></div><div><label>Grind</label><input type="text" inputmode="decimal" id="a_grind_${m}" value="${esc(A.v[m].grind)}"></div><div><label>RPM</label><input type="text" inputmode="numeric" id="a_rpm_${m}" value="${esc(A.v[m].rpm)}"></div></div><p class="note" style="margin:0">A rough starting point is fine. Fine-tune it on the Dial tab and the app learns from each grind you log.</p>${yieldHtml(m, A.roaster.trim(), A.bean.trim(), A.v[m].dose)}</div>` : "";
   return `<h3 style="margin-top:0">New bean</h3>
     <label>Roaster</label><input type="text" id="a_ro" list="dl_aro" placeholder="e.g. Single O" autocomplete="off" value="${esc(A.roaster)}">
     <label>Bean</label><input type="text" id="a_bn" placeholder="e.g. Sugarplum" autocomplete="off" value="${esc(A.bean)}">
@@ -802,6 +861,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 addEventListener("online", () => sync());
 setInterval(() => { if (document.visibilityState === "visible") sync(); }, 120000);
 if (SY.name) sync();
+
 // ===== Offline support =====
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
