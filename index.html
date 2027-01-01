@@ -273,7 +273,7 @@ function suggestOld(){
   const move = last.taste <= 2 ? (3 - last.taste) * step : 0;
   return {...out(last.grind + move), why: move ? `Your last one (${last.grind}) tasted ${last.taste === 1 ? "very bitter" : "bitter"}. Trying ${last.taste === 1 ? "two steps" : "one step"} coarser.` : `Your last one (${last.grind}) was balanced. Staying put — rate a few more and I’ll fine-tune.`};
 }
-const gmatch = () => ALL.find(r => key(r.method,r.roaster,r.bean) === key(G.method,G.roaster,G.bean));
+const gmatch = () => ALL.find(r => !r.pre && key(r.method,r.roaster,r.bean) === key(G.method,G.roaster,G.bean));
 function gRow(g,i){ return `<div class="row"><div>${who(g.roaster,g.bean)}<span class="sub">${MN[g.method]} · ${dt(g.t)}${g.by?" · "+esc(g.by):""} · ${g.dose}g${g.yield?" → "+g.yield+"g":""} · ${g.rpm}rpm${g.taste?" · "+tdots(g.taste):""}${g.note?" · "+esc(g.note):""}</span></div><div style="white-space:nowrap"><b style="font-size:22px">${g.grind}</b> <button class="x" data-delg="${i}" aria-label="Delete">×</button></div></div>`; }
 let GNEWRO = false, GNEWBN = false;
 function gPick(b){
@@ -288,17 +288,17 @@ function gNorm(){
     if (GM.includes(S.method)) {
       const r = beansOf(S.method, S.roaster)[S.bean];
       G.method = S.method;
-      if (r) { G.roaster = S.roaster === "Other" ? "" : S.roaster; if (!r.cat) { G.bean = r.bean; G.dose = r.dose; G.rpm = r.rpm; G.scrollPending = true; } }
+      if (r) { G.roaster = S.roaster === "Other" ? "" : S.roaster; if (!r.cat && !r.pre) { G.bean = r.bean; G.dose = r.dose; G.rpm = r.rpm; G.scrollPending = true; } }
     }
   }
-  const ros = roasters(G.method);
+  const ros = roasters(G.method, true);
   if (GNEWRO && G.roaster.trim() && ros.includes(G.roaster)) GNEWRO = false;
   if (!GNEWRO) {
-    if (!G.roaster && !G.bean) { const d = ros.find(x => x !== "Other" && beansOf(G.method, x).some(b => !b.cat)) || ros[0]; G.roaster = d === "Other" ? "" : d; }
+    if (!G.roaster && !G.bean) { const d = ros.find(x => x !== "Other" && beansOf(G.method, x, true).some(b => !b.cat)) || ros[0]; G.roaster = d === "Other" ? "" : d; }
     else if ((G.roaster && !ros.includes(G.roaster)) || (!G.roaster && !ros.includes("Other"))) GNEWRO = true;
   }
   if (GNEWRO) { GNEWBN = true; return; }
-  const list = beansOf(G.method, G.roaster || "Other");
+  const list = beansOf(G.method, G.roaster || "Other", true);
   if (GNEWBN && G.bean.trim() && list.some(b => b.bean === G.bean && !b.cat)) GNEWBN = false;
   if (!GNEWBN) {
     if (!G.bean) { const b = list.find(x => !x.cat) || list[0]; if (b) gPick(b); }
@@ -307,9 +307,9 @@ function gNorm(){
 }
 function dl(){
   gNorm();
-  const ros = roasters(G.method), rv = GNEWRO ? "__new" : (G.roaster || "Other");
+  const ros = roasters(G.method, true), rv = GNEWRO ? "__new" : (G.roaster || "Other");
   $("#g_rosel").innerHTML = ros.map(x => `<option ${x === rv ? "selected" : ""}>${esc(x)}</option>`).join("") + `<option value="__new" ${rv === "__new" ? "selected" : ""}>＋ New roaster…</option>`;
-  const list = GNEWRO ? [] : beansOf(G.method, G.roaster || "Other");
+  const list = GNEWRO ? [] : beansOf(G.method, G.roaster || "Other", true);
   $("#g_beansel").innerHTML = list.map(b => `<option value="${esc(b.bean)}" ${!GNEWBN && b.bean === G.bean ? "selected" : ""}>${esc(b.bean)}${b.cat ? " · new" : ""}</option>`).join("") + `<option value="__new" ${GNEWBN ? "selected" : ""}>＋ New bean…</option>`;
   $("#g_ro").classList.toggle("hide", !GNEWRO); $("#g_bn").classList.toggle("hide", !GNEWBN);
 }
@@ -323,7 +323,7 @@ document.addEventListener("change", e => {
   } else if (e.target.id === "g_beansel") {
     const v = e.target.value;
     if (v === "__new") { GNEWBN = true; G.bean = ""; }
-    else { GNEWBN = false; const b = beansOf(G.method, G.roaster || "Other").find(x => x.bean === v); if (b) gPick(b); }
+    else { GNEWBN = false; const b = beansOf(G.method, G.roaster || "Other", true).find(x => x.bean === v); if (b) gPick(b); }
     fillForm(); if (!GNEWBN) gScroll();
   }
 });
@@ -395,12 +395,12 @@ document.addEventListener("change", e => {
   dl(); gInfo();
 });
 
-const beans = m => ALL.filter(r => r.method === m);
+const beans = (m, dial) => ALL.filter(r => r.method === m && !(dial && r.pre));
 const label = r => r.bean + (r.roaster ? " · " + r.roaster : "");
-const roasters = m => [...new Set(beans(m).map(r => r.roaster || "Other").concat(Object.keys(CATALOG)))].sort((a,b) => a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b));
+const roasters = (m, dial) => [...new Set(beans(m, dial).map(r => r.roaster || "Other").concat(Object.keys(CATALOG)))].sort((a,b) => a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b));
 // A roaster's beans: ones with a recipe, plus catalogue beans you haven't set up yet (marked cat). Sorted by name so positions stay put when a bean gets a recipe.
-const beansOf = (m, ro) => {
-  const real = beans(m).filter(r => (r.roaster || "Other") === ro);
+const beansOf = (m, ro, dial) => {
+  const real = beans(m, dial).filter(r => (r.roaster || "Other") === ro);
   const have = new Set(real.map(r => r.bean.toLowerCase()));
   const cat = (CATALOG[ro] || []).filter(b => !have.has(b.toLowerCase())).map(b => ({method:m,roaster:ro,bean:b,cat:true}));
   return real.concat(cat).sort((a,b) => a.bean.localeCompare(b.bean));
@@ -434,6 +434,7 @@ function adjState(r){
   return S.adjOn && S.adj ? S.adj : {dose:r.dose, grind:r.grind, rpm:r.rpm};
 }
 function statsHtml(r){
+  if (r.pre) return `<div class="grid" style="grid-template-columns:1fr 2fr"><div><div class="big">${r.dose}<small> g</small></div><div class="cap">Dose</div></div><div><div class="big" style="font-size:24px;line-height:1.5">Pre-ground</div><div class="cap">For ${esc(MN[r.method].toLowerCase())}</div></div></div>`;
   const v = adjState(r);
   if (!S.adjOn) return `<div class="grid">
       <div><div class="big">${r.dose}<small> g</small></div><div class="cap">Dose</div></div>
@@ -461,7 +462,7 @@ function saveSettings(){
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act;
-  if (a === "adjust") { const r = beansOf(S.method, S.roaster)[S.bean]; if (r && !r.cat) { S.adjKey = key(S.method, r.roaster, r.bean); S.adjOn = true; S.adj = {dose:String(r.dose), grind:String(r.grind), rpm:String(r.rpm)}; build(); } }
+  if (a === "adjust") { const r = beansOf(S.method, S.roaster)[S.bean]; if (r && !r.cat && !r.pre) { S.adjKey = key(S.method, r.roaster, r.bean); S.adjOn = true; S.adj = {dose:String(r.dose), grind:String(r.grind), rpm:String(r.rpm)}; build(); } }
   else if (a === "adjreset") { S.adjOn = false; S.adj = null; build(); }
 });
 document.addEventListener("input", e => {
@@ -510,11 +511,11 @@ function build(){
     const list = beansOf(S.method, S.roaster);
     if (S.bean < 0 || S.bean >= list.length) S.bean = Math.max(0, list.findIndex(b => !b.cat));
     const r = list[S.bean];
-    const cv = r.cat ? null : adjState(r);
+    const cv = r.cat || r.pre ? null : adjState(r);
     body = `<label>Roaster</label><select id="roaster">${ros.map(x => `<option ${x===S.roaster?"selected":""}>${esc(x)}</option>`).join("")}</select>
       <label>Bean</label><select id="bean">${list.map((b,i) => `<option value="${i}" ${i===S.bean?"selected":""}>${esc(b.bean)}${b.cat ? " · new" : ""}</option>`).join("")}</select>
       ${r.cat ? `<div class="card"><div style="margin-bottom:14px">${who(r.roaster, r.bean)}</div><p class="note" style="margin:0 0 16px">New to you. Set a starting recipe and it will show up here and on the Dial.</p>${yieldHtml(S.method, r.roaster, r.bean, DEF[S.method] && DEF[S.method].dose)}<button class="btn" style="margin-top:16px" data-act="setupbean">Set up this bean</button></div>` : ""}<div class="card"${r.cat ? ' style="display:none"' : ""}><div style="margin-bottom:18px">${who(r.roaster, r.bean)}</div>${r.cat ? "" : statsHtml(r)}
-      ${yieldHtml(S.method, r.roaster, r.bean, cv ? cv.dose : r.dose)}<p class="note">${GEAR[S.method]}. Varia’s range for ${VR[S.method][0]}: ${VR[S.method][1]}.${(cv ? +cv.dose : r.dose) > 80 ? ' <span class="warn">Over the 80g hopper — grind in two batches.</span>' : ""}</p></div>`;
+      ${yieldHtml(S.method, r.roaster, r.bean, cv ? cv.dose : r.dose)}<p class="note">${r.pre ? "Pre-ground, so there are no grinder settings." : GEAR[S.method] + ". Varia’s range for " + VR[S.method][0] + ": " + VR[S.method][1] + "."}${(cv ? +cv.dose : r.dose) > 80 ? ' <span class="warn">Over the 80g hopper — grind in two batches.</span>' : ""}</p></div>`;
   }
   const cur = S.method === "mocca" ? null : beansOf(S.method, S.roaster)[S.bean];
   const past = history().filter(l => l.method === S.method && (!cur || (l.bean === cur.bean && (l.roaster || "") === (cur.roaster || "")))).slice(0,4);
@@ -536,14 +537,14 @@ function logBrew(){
     e = {t:Date.now(),method:"mocca",roaster:moccaRoaster(S.mbean),bean:S.mbean,taste:S.taste,summary:`${m[S.ratio]}g / ${m.ml}mL · ${RATIOS.find(r=>r[0]===S.ratio)[1]}`,note:S.note};
   } else {
     const r = beansOf(S.method, S.roaster)[S.bean];
-    vals = readAdj(r); if (!vals) return;
+    vals = r.pre ? {dose:r.dose} : readAdj(r); if (!vals) return;
     if (S.method === "espresso" && S.yield.trim() && !(+S.yield > 0)) { const el = document.getElementById("yratio"); if (el) { el.textContent = "Enter the grams pulled as a number, or leave it empty."; el.classList.add("warn"); } return; }
     out = S.method === "espresso" && +S.yield > 0 ? +S.yield : null;
-    e = {t:Date.now(),method:S.method,roaster:r.roaster,bean:r.bean,taste:S.taste,summary:`${vals.dose}g · grind ${vals.grind} @ ${vals.rpm}rpm`,note:S.note};
+    e = {t:Date.now(),method:S.method,roaster:r.roaster,bean:r.bean,taste:S.taste,summary:r.pre ? `${vals.dose}g${out ? " → " + out + "g" : ""} · pre-ground` : `${vals.dose}g · grind ${vals.grind} @ ${vals.rpm}rpm`,note:S.note};
     if (out) e.yield = out;
   }
   const cur2 = S.method === "mocca" ? null : beansOf(S.method, S.roaster)[S.bean];
-  if (cur2) { GRINDS.unshift({t:e.t,method:cur2.method,roaster:cur2.roaster,bean:cur2.bean,grind:vals.grind,rpm:vals.rpm,dose:vals.dose,taste:S.taste,note:S.note.trim(),...(out ? {yield:out} : {})}); saveG(); refresh(); }
+  if (cur2 && !cur2.pre) { GRINDS.unshift({t:e.t,method:cur2.method,roaster:cur2.roaster,bean:cur2.bean,grind:vals.grind,rpm:vals.rpm,dose:vals.dose,taste:S.taste,note:S.note.trim(),...(out ? {yield:out} : {})}); saveG(); refresh(); }
   LOG.unshift(e); save(); S.note = ""; S.taste = 0; S.yield = ""; S.adjOn = false; S.adj = null; build();
 }
 
@@ -627,18 +628,19 @@ function yieldHtml(method, roaster, bean, dose){
 const DEF = {espresso:{dose:21.5,grind:1.5,rpm:1200},cold:{dose:46,grind:20,rpm:1000},aero:{dose:15,grind:8,rpm:1000}};
 let A = null;
 function newA(){
-  const o = {roaster:"",bean:"",uses:{espresso:true,cold:false,aero:false,mocca:false},v:{}};
+  const o = {roaster:"",bean:"",pre:false,uses:{espresso:true,cold:false,aero:false,mocca:false},v:{}};
   GM.forEach(m => { const g = GRINDS.find(x => x.method === m && x.dose && x.rpm); o.v[m] = g ? {dose:g.dose,grind:g.grind,rpm:g.rpm} : {...DEF[m]}; });
   return o;
 }
 function addFormHtml(){
   const ros = [...new Set(ALL.map(r => r.roaster).concat(MYBEANS.map(b => b.roaster)).filter(Boolean))];
   const uses = [["espresso","Espresso"],["cold","Cold brew"],["aero","Aeropress"],["mocca","Moccamaster"]].map(([k,v]) => `<button class="chip ${A.uses[k]?"on":""}" data-use="${k}">${v}</button>`).join("");
-  const recipe = m => A.uses[m] ? `<div class="card"><h3 style="margin-top:0">${MN[m]} starting recipe</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"><div><label>Dose (<span class="lc">g</span>)</label><input type="text" inputmode="decimal" id="a_dose_${m}" value="${esc(A.v[m].dose)}"></div><div><label>Grind</label><input type="text" inputmode="decimal" id="a_grind_${m}" value="${esc(A.v[m].grind)}"></div><div><label>RPM</label><input type="text" inputmode="numeric" id="a_rpm_${m}" value="${esc(A.v[m].rpm)}"></div></div><p class="note" style="margin:0">A rough starting point is fine. Fine-tune it on the Dial tab and the app learns from each grind you log.</p>${yieldHtml(m, A.roaster.trim(), A.bean.trim(), A.v[m].dose)}</div>` : "";
+  const recipe = m => A.uses[m] && A.pre ? `<div class="card"><h3 style="margin-top:0">${MN[m]}, pre-ground</h3><div style="max-width:50%"><label>Dose (<span class="lc">g</span>)</label><input type="text" inputmode="decimal" id="a_dose_${m}" value="${esc(A.v[m].dose)}"></div><p class="note" style="margin:10px 0 0">No grinder settings are saved for pre-ground coffee.</p></div>` : A.uses[m] ? `<div class="card"><h3 style="margin-top:0">${MN[m]} starting recipe</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"><div><label>Dose (<span class="lc">g</span>)</label><input type="text" inputmode="decimal" id="a_dose_${m}" value="${esc(A.v[m].dose)}"></div><div><label>Grind</label><input type="text" inputmode="decimal" id="a_grind_${m}" value="${esc(A.v[m].grind)}"></div><div><label>RPM</label><input type="text" inputmode="numeric" id="a_rpm_${m}" value="${esc(A.v[m].rpm)}"></div></div><p class="note" style="margin:0">A rough starting point is fine. Fine-tune it on the Dial tab and the app learns from each grind you log.</p>${yieldHtml(m, A.roaster.trim(), A.bean.trim(), A.v[m].dose)}</div>` : "";
   return `<h3 style="margin-top:0">New bean</h3>
     <label>Roaster</label><input type="text" id="a_ro" list="dl_aro" placeholder="e.g. Single O" autocomplete="off" value="${esc(A.roaster)}">
     <label>Bean</label><input type="text" id="a_bn" placeholder="e.g. Sugarplum" autocomplete="off" value="${esc(A.bean)}">
-    <label>Using it for</label><div class="chips">${uses}</div>
+    <label>How you have it</label><div class="chips"><button class="chip ${A.pre?"":"on"}" data-pre="0">Whole bean, I grind it</button><button class="chip ${A.pre?"on":""}" data-pre="1">Pre-ground</button></div>
+    <label>${A.pre ? "Pre-ground for" : "Using it for"}</label><div class="chips">${uses}</div>
     ${recipe("espresso")}${recipe("cold")}${recipe("aero")}
     ${A.uses.mocca ? `<p class="note" style="margin:0 0 16px">Moccamaster beans are pre-ground, so this adds the bean to the Moccamaster list. Your reservoir chart sets the amounts.</p>` : ""}
     <p class="note warn" id="a_err" style="margin:0 0 12px"></p>
@@ -649,7 +651,7 @@ function addFormHtml(){
 function saveBean(){
   const err = t => { const el = $("#a_err"); if (el) el.textContent = t; };
   const bn = A.bean.trim(); if (!bn) return err("Add the bean name.");
-  const ms = ["espresso","cold","aero","mocca"].filter(m => A.uses[m]); if (!ms.length) return err("Pick what you’ll use it for.");
+  const ms = ["espresso","cold","aero","mocca"].filter(m => A.uses[m]); if (!ms.length) return err("Pick what it’s for.");
   const known = ALL.map(r => r.roaster).concat(MYBEANS.map(b => b.roaster)).filter(Boolean);
   let ro = A.roaster.trim(); ro = known.find(x => x.toLowerCase() === ro.toLowerCase()) || ro;
   const num = x => String(x).trim() === "" ? NaN : +x;
@@ -658,6 +660,7 @@ function saveBean(){
     const dupe = m === "mocca" ? MYBEANS.some(b => key(b.method,b.roaster,b.bean) === key(m,ro,bn)) : ALL.some(r => key(r.method,r.roaster,r.bean) === key(m,ro,bn));
     if (dupe) continue;
     if (m === "mocca") { add.push({method:m,roaster:ro,bean:bn,added:Date.now()}); continue; }
+    if (A.pre) { const dose = num(A.v[m].dose); if (!(dose > 0)) return err(`Check the dose for ${MN[m]}.`); add.push({method:m,roaster:ro,bean:bn,dose,pre:true,added:Date.now()}); continue; }
     const dose = num(A.v[m].dose), grind = num(A.v[m].grind), rpm = num(A.v[m].rpm);
     if (!(dose > 0) || !(grind >= 0 && grind <= 24) || !(rpm > 0)) return err(`Check the dose, grind (0–24) and RPM for ${MN[m]}.`);
     add.push({method:m,roaster:ro,bean:bn,dose,grind,rpm,added:Date.now()});
@@ -690,12 +693,13 @@ document.addEventListener("click", e => {
   else if (d.act === "setupbean") { const r = beansOf(S.method, S.roaster)[S.bean]; if (r) { S.adding = true; A = newA(); A.roaster = r.roaster === "Other" ? "" : r.roaster; A.bean = r.bean; A.uses = {espresso:false,cold:false,aero:false,mocca:false}; A.uses[r.method] = true; build(); window.scrollTo({top:0,behavior:"smooth"}); } }
   else if (d.act === "savebean") saveBean();
   else if (d.act === "cancelbean") { S.adding = false; A = null; build(); }
+  else if (d.pre) { A.pre = d.pre === "1"; build(); }
   else if (d.use) { A.uses[d.use] = !A.uses[d.use]; build(); }
   else if (d.act === "log") logBrew();
   else if (d.del) { tomb(LOG.splice(+d.del,1)[0]); save(); renderLog(); }
   else if (d.act === "usesug") { if (LASTSUG) { G.dose = LASTSUG.dose; G.rpm = LASTSUG.rpm; fillForm(); $("#wheel").scrollTo({left:LASTSUG.grind*U,behavior:"smooth"}); } }
   else if (d.taste) { const [k,n] = d.taste.split(":"), v = +n; if (k === "b") { S.taste = S.taste === v ? 0 : v; build(); } else { G.taste = G.taste === v ? 0 : v; $("#gtaste").innerHTML = taste(G.taste, "g"); } }
-  else if (d.gm) { G.method = d.gm; GNEWRO = GNEWBN = false; if (!roasters(G.method).includes(G.roaster || "Other")) G.roaster = ""; const nb = beansOf(G.method, G.roaster || "Other").find(b => b.bean === G.bean); if (nb) gPick(nb); else G.bean = ""; fillForm(); gScroll(); }
+  else if (d.gm) { G.method = d.gm; GNEWRO = GNEWBN = false; if (!roasters(G.method, true).includes(G.roaster || "Other")) G.roaster = ""; const nb = beansOf(G.method, G.roaster || "Other", true).find(b => b.bean === G.bean); if (nb) gPick(nb); else G.bean = ""; fillForm(); gScroll(); }
   else if (d.act === "grind") logGrind();
   else if (d.act === "openbuild") { const m = gmatch(); if (m) { S.method = m.method; S.roaster = m.roaster || "Other"; S.bean = beansOf(m.method, S.roaster).indexOf(m); S.tab = "build"; build(); nav(); } }
   else if (d.delg) { tomb(GRINDS.splice(+d.delg,1)[0]); saveG(); refresh(); if (S.tab === "log") renderLog(); else { setupWheel(); gInfo(); } }
